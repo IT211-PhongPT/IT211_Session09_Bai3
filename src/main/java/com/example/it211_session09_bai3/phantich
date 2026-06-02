@@ -1,0 +1,47 @@
+PHÂN TÍCH: TẠI SAO PARAMETERIZED {} TỐI ƯU HƠN TOÁN TỬ + TRONG LOG
+=====================================================================
+
+VẤN ĐỀ CỐT LÕI: THỜI ĐIỂM NỐI CHUỖI
+--------------------------------------
+Khi dùng toán tử +, Java nối chuỗi TRƯỚC KHI gọi hàm logger:
+
+    logger.info("SP: " + productId + ", SL: " + qty);
+    // Java thực hiện: tạo StringBuilder, nối 4 đoạn string -> tạo object String mới
+    // -> rồi MỚI truyền vào logger.info()
+    // -> Nếu cấp INFO đang tắt trên Production: chuỗi đã được tạo ra = lãng phí hoàn toàn
+
+Khi dùng {}, SLF4J nhận vào template + các tham số thô, chỉ nối chuỗi KHI cấp log đó đang bật:
+
+    logger.info("SP: {}, SL: {}", productId, qty);
+    // SLF4J kiểm tra: INFO có đang bật không?
+    // -> Nếu không (ví dụ Production chỉ bật WARN): bỏ qua, không tạo chuỗi nào cả
+    // -> Nếu có: mới thực hiện nối chuỗi và ghi log
+
+3 LÝ DO CỤ THỂ {} TỐI ƯU HƠN +:
+----------------------------------
+
+1. TIẾT KIỆM CPU & MEMORY trong hệ thống tải cao
+   - Phép + tạo ra các object String tạm thời trên Heap mỗi lần gọi log,
+     gây áp lực lên Garbage Collector (GC pause).
+   - Trong Flash Sale với hàng nghìn request/giây, hàng nghìn String object
+     vô dụng được tạo ra mỗi giây nếu dùng +.
+   - {} loại bỏ hoàn toàn chi phí này khi log level bị tắt.
+
+2. KHÔNG CẦN GUARD CHECK thủ công
+   - Trước khi có {}, dev phải viết:
+       if (logger.isInfoEnabled()) {
+           logger.info("SP: " + productId + ...);
+       }
+   - Dùng {} thì SLF4J tự động làm điều này bên trong — code sạch hơn,
+     ít boilerplate hơn, và không bao giờ bị quên check.
+
+3. TRÁNH LỖI NULL POINTER khi toString() thất bại
+   - Khi dùng +, nếu object có toString() ném exception thì toàn bộ dòng log crash.
+   - SLF4J với {} xử lý null an toàn: null được in ra là chuỗi "null",
+     không ném NullPointerException.
+
+KẾT LUẬN:
+----------
+Quy tắc đơn giản: trong lệnh log, KHÔNG BAO GIỜ dùng +.
+Luôn dùng "{}" và truyền biến làm tham số — đây là chuẩn của toàn bộ
+hệ sinh thái Java logging hiện đại (SLF4J, Log4j2, JUL bridge).
